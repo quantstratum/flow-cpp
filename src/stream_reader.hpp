@@ -80,7 +80,10 @@ private:
   bool ended_ = false;
   bool can_send_ = true;
   std::int64_t last_id_ = 0;
+  /// The connections in a row that were lost before they lasted.
   int failures_ = 0;
+  /// When this connection gave its first snapshot or resumed.
+  std::optional<Clock::time_point> good_since_;
   Clock::time_point retry_at_;
   std::optional<std::int64_t> last_delay_ms_;
 };

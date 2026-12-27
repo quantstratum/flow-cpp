@@ -127,6 +127,11 @@ StreamReader::Output StreamReader::lose(Error error, std::optional<milliseconds>
   for (auto& follow : follows_) {
     follow.lost = true;
   }
+  // Each opening costs a request of the quota, so a short connection does not end the growth.
+  if (good_since_ && Clock::now() - *good_since_ >= http_->retry().cap) {
+    failures_ = 0;
+  }
+  good_since_.reset();
   ++failures_;
   const auto time = wait.value_or(next_wait(error, http_->retry(), failures_));
   retry_at_ = Clock::now() + time;
@@ -195,7 +200,12 @@ void StreamReader::ask_for_all() {
   last_id_ = 0;
   last_delay_ms_.reset();
   for (auto& follow : follows_) {
+    follow.request.clear();
     if (follow.state == State::refused) {
+      continue;
+    }
+    // The wait that the service asked for a subscription goes on in the new connection.
+    if (follow.ask == Ask::subscribe && follow.ask_at > Clock::now()) {
       continue;
     }
     // A book has another epoch in each connection.
@@ -372,7 +382,9 @@ void StreamReader::is_good(Follow& follow) {
   follow.lost = false;
   follow.ask = Ask::nothing;
   follow.failures = 0;
-  failures_ = 0;
+  if (!good_since_) {
+    good_since_ = Clock::now();
+  }
 }
 
 } // namespace detail

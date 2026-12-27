@@ -110,7 +110,7 @@ include(FetchContent)
 FetchContent_Declare(
   flow
   GIT_REPOSITORY https://github.com/quantstratum/flow-cpp.git
-  GIT_TAG v0.1.0
+  GIT_TAG v0.1.1
 )
 FetchContent_MakeAvailable(flow)
 
@@ -351,6 +351,7 @@ make build
 * After a loss, each subscription gives `Resumed` or a new snapshot. With a snapshot, prints in between can be missing: read the recorded trades later.
 * The first opening has the attempts and the deadline of a read. After it, the client connects again for as long as you read.
 * A key that is not valid any more ends the stream with `ApiError` or `StreamClosed`. When every subscription is refused, the stream ends.
+* The waits grow while the connections are short, since each opening counts in the quota. They start again from the shortest one after a connection that gave data for 30 seconds, the longest wait of the retry setting.
 * Without any frame for 45 seconds the connection is lost. The client answers the pings itself.
 * Read without long pauses. The service closes the connection of a slow reader, and then the client resumes.
 * The list of subscriptions is fixed. For other markets open another stream. The service allows 20 streams in a connection and 3 connections in an account, and these limits can change.

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <thread>
 
 /// The stream against a WebSocket server of this process.
 namespace {
@@ -591,31 +592,59 @@ TEST(after_a_good_opening_it_tries_until_a_final_answer) {
   check::contains(found[6], "error: 401");
 }
 
-TEST(the_waits_grow_and_start_again_after_a_snapshot) {
-  const auto lose = [](Socket& socket) {
-    socket.close(1000);
-    socket.wait_for_close();
+TEST(a_loss_does_not_shorten_the_wait_of_a_subscription) {
+  steady_clock::time_point refused_at;
+  WsServer server({{.play =
+                        [&](Socket& socket) {
+                          expect(socket, subscribe_trades);
+                          refused_at = steady_clock::now();
+                          socket.text(stream_error(R"("1")", "unavailable", true, "300"));
+                          socket.close(1001);
+                          socket.wait_for_close();
+                        }},
+                   {.play = [&](Socket& socket) {
+                     expect(socket, subscribe_trades);
+                     check::that(steady_clock::now() - refused_at >= milliseconds(300),
+                                 "it did not wait");
+                     socket.text(snapshot("trades:ETH", "e", 1));
+                     socket.close(4401);
+                     socket.wait_for_close();
+                   }}});
+  const auto found = read_all(open(options_for(server), trades));
+  server.verify();
+  check::equal(found.size(), 3U);
+  check::equal(found[1], std::string("snapshot trades:ETH e 1"));
+}
+
+TEST(the_waits_grow_until_a_connection_lasts) {
+  const auto good = [](milliseconds lasts) {
+    return Step{.play = [lasts](Socket& socket) {
+      socket.text(snapshot("trades:ETH", "e", 1));
+      std::this_thread::sleep_for(lasts);
+      socket.close(1000);
+      socket.wait_for_close();
+    }};
   };
-  const auto good = [&](Socket& socket) {
-    socket.text(snapshot("trades:ETH", "e", 1));
-    lose(socket);
-  };
-  const WsServer server({{.play = lose}, {.play = lose}, {.play = lose}, {.play = good}});
+  std::vector<Step> steps(8, good(milliseconds(0)));
+  steps.push_back(good(milliseconds(450)));
+  const WsServer server(std::move(steps));
   auto options = options_for(server);
-  options.retry.base = milliseconds(8);
-  options.retry.cap = milliseconds(40);
+  options.retry.base = milliseconds(10);
+  options.retry.cap = milliseconds(400);
   auto stream = open(options, trades);
   std::vector<std::int64_t> waits;
-  while (waits.size() < 4) {
+  while (waits.size() < 9) {
     const auto message = check::ok(stream.next().value());
     if (const auto* lost = std::get_if<flow::Disconnected>(&message)) {
       waits.push_back(lost->retry_in_ms);
     }
   }
-  const std::vector<std::int64_t> most{16, 32, 40, 16};
+  const std::vector<std::int64_t> most{20, 40, 80, 160, 320, 400, 400, 400, 20};
   for (std::size_t i = 0; i < waits.size(); ++i) {
-    check::that(waits[i] >= 8 && waits[i] <= most[i], std::format("wait {}: {}", i, waits[i]));
+    check::that(waits[i] >= 10 && waits[i] <= most[i], std::format("wait {}: {}", i, waits[i]));
   }
+  // They are random: three small ones in a row by chance happen once in 60,000 runs.
+  check::that(std::max({waits[5], waits[6], waits[7]}) > 20, "the waits did not grow");
 }
 
 TEST(a_message_that_breaks_the_contract_ends_the_stream) {
