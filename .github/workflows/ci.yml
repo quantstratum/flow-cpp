@@ -19,4 +19,6 @@ jobs:
       # Another version can format in another way.
       - run: pipx install clang-format==23.1.8
       - run: pipx install clang-tidy==23.1.8
-      - run: make pre-push CLANG_FORMAT="$HOME/.local/bin/clang-format" CLANG_TIDY="$HOME/.local/bin/clang-tidy"
+      - run: |
+          tools="$(pipx environment --value PIPX_BIN_DIR)"
+          make pre-push CLANG_FORMAT="$tools/clang-format" CLANG_TIDY="$tools/clang-tidy"
