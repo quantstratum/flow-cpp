@@ -144,9 +144,9 @@ public:
 private:
   friend class PagedRead<T>;
 
-  Pages(PagedRead<T> read, std::stop_token stop) : read_(std::move(read)), stop_(std::move(stop)) {
-    if (read_.query_) {
-      for (const auto& [name, value] : *read_.query_) {
+  Pages(const PagedRead<T>& read, std::stop_token stop) : read_(read), stop_(std::move(stop)) {
+    if (read.query_) {
+      for (const auto& [name, value] : *read.query_) {
         if (name == "cursor") {
           seen_.insert(value);
         }

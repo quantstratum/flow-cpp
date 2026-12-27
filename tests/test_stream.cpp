@@ -405,10 +405,11 @@ TEST(a_failed_send_does_not_discard_what_came_before_the_close) {
     many.push_back({.channel = Channel::trades, .market = std::format("M{}", i)});
   }
   for (int i = 0; i < 20; ++i) {
-    // The server closes at once, while the client still sends its requests.
+    // The server closes at once, while the client still sends its requests. It writes only once:
+    // Linux discards what a server that closes did not send yet.
     const WsServer server({{.play = [](Socket& socket) {
-      socket.text(stream_error("null", "rate_limited", true, "1500"));
-      socket.close(4429);
+      socket.frames({{0x81, stream_error("null", "rate_limited", true, "1500")},
+                     {0x88, Socket::code_of(4429)}});
     }}});
     auto stream = open(options_for(server), many);
     const auto message = check::ok(stream.next().value());
