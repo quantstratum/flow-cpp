@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y ninja-build libcurl4-openssl-dev nlohmann-json3-dev
+      # Another version can format in another way.
+      - run: pipx install clang-format==23.1.8
+      - run: pipx install clang-tidy==23.1.8
+      - run: make pre-push CLANG_FORMAT="$HOME/.local/bin/clang-format" CLANG_TIDY="$HOME/.local/bin/clang-tidy"

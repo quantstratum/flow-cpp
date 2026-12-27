@@ -1,0 +1,6 @@
+InheritParentConfig: true
+# The tests register themselves, and a throw or an empty optional fails the test.
+Checks: >
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-optional-access,
+  -cert-err58-cpp
