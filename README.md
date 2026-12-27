@@ -110,7 +110,7 @@ include(FetchContent)
 FetchContent_Declare(
   flow
   GIT_REPOSITORY https://github.com/quantstratum/flow-cpp.git
-  GIT_TAG v0.1.1
+  GIT_TAG v0.1.2
 )
 FetchContent_MakeAvailable(flow)
 

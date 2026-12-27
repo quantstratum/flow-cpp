@@ -106,10 +106,9 @@ Result<bool> WebSocket::wait(short events, Clock::time_point until, const std::s
   auto* multi = session_.multi.get();
   const std::stop_callback wake(stop, [multi] { curl_multi_wakeup(multi); });
   while (!stop.stop_requested()) {
-    const auto left = std::chrono::ceil<std::chrono::milliseconds>(until - Clock::now());
-    if (left.count() <= 0) {
-      return false;
-    }
+    // It looks once also when the time is over: a process that was stopped can have data to read.
+    const auto left = std::max(std::chrono::ceil<std::chrono::milliseconds>(until - Clock::now()),
+                               std::chrono::milliseconds(0));
     curl_waitfd ready{.fd = socket_, .events = events, .revents = 0};
     const auto time = static_cast<int>(std::min<std::int64_t>(left.count(), 1000));
     if (curl_multi_poll(multi, &ready, 1, time, nullptr) != CURLM_OK) {
@@ -117,6 +116,9 @@ Result<bool> WebSocket::wait(short events, Clock::time_point until, const std::s
     }
     if (ready.revents != 0) {
       return true;
+    }
+    if (left.count() == 0) {
+      return false;
     }
   }
   return std::unexpected(Cancelled{});

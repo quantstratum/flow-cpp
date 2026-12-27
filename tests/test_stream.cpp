@@ -3,6 +3,8 @@
 #include "ws_server.hpp"
 
 #include <algorithm>
+#include <csignal>
+#include <ctime>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -359,6 +361,29 @@ TEST(silence_loses_the_connection_and_a_ping_does_not) {
   server.verify();
   same(found, {"snapshot trades:ETH e 7", "update trades:ETH e 8",
                "disconnected: no frame in 250 ms", revoked});
+}
+
+TEST(a_stopped_process_reads_what_arrived_meanwhile) {
+  // The handler stops only the thread of the client, and the server goes on.
+  const auto before = std::signal(SIGUSR1, [](int) {
+    const timespec half{.tv_sec = 0, .tv_nsec = 500'000'000};
+    nanosleep(&half, nullptr);
+  });
+  const auto client = pthread_self();
+  const WsServer server({{.play = [client](Socket& socket) {
+    expect(socket, subscribe_trades);
+    socket.text(snapshot("trades:ETH", "e", 7));
+    std::this_thread::sleep_for(milliseconds(50));
+    pthread_kill(client, SIGUSR1);
+    std::this_thread::sleep_for(milliseconds(250));
+    socket.text(update("trades:ETH", "e", 8));
+    socket.wait_for_close();
+  }}});
+  auto stream = open(options_for(server), trades, {}, milliseconds(200));
+  check::ok(stream.next().value());
+  const auto message = check::ok(stream.next().value());
+  static_cast<void>(std::signal(SIGUSR1, before));
+  check::that(std::holds_alternative<flow::TradesUpdate>(message), "the update");
 }
 
 TEST(the_time_of_the_caller_is_not_silence) {
