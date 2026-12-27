@@ -58,7 +58,8 @@ CURLcode set_common(CURL* easy, const HttpRequest& request, curl_slist* headers,
     set(CURLOPT_NOPROXY, "*"); // A proxy must not see the key.
   }
   set(CURLOPT_FOLLOWLOCATION, 0L);
-  set(CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
+  const long tls = CURL_SSLVERSION_TLSv1_2; // Not a long in every libcurl.
+  set(CURLOPT_SSLVERSION, tls);
   set(CURLOPT_HTTPHEADER, headers);
   set(CURLOPT_NOSIGNAL, 1L);
   // Without it a cancelled call waits for the lookup of the name.

@@ -164,7 +164,8 @@ TEST(a_cancellation_stops_a_wait) {
 TEST(a_cancelled_token_sends_nothing) {
   const auto fake = std::make_shared<FakeTransport>(Answers{answer(200, quiet_page)});
   const auto flow = check::ok(FlowClient::create(secret, fast(fake)));
-  std::stop_source stop;
+  // Only libstdc++ can request a stop from a const one.
+  std::stop_source stop; // NOLINT(misc-const-correctness)
   stop.request_stop();
   check::error<Cancelled>(flow.markets(false, stop.get_token()));
   check::equal(fake->seen.size(), 0U);
