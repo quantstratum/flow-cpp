@@ -16,10 +16,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(FLOW_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
+option(FLOW_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(FLOW_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(FLOW_SANITIZE "Build with the address and undefined behaviour sanitizers" OFF)
 
-find_package(CURL 7.87 REQUIRED)
+# WebSocket is not experimental since 8.11, and 8.14 lets the client send the pong. A libcurl built
+# without it opens no stream.
+find_package(CURL 8.14 REQUIRED)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -40,11 +43,14 @@ endif()
 add_library(
   flow STATIC
   src/client.cpp
+  src/curl_common.cpp
   src/curl_transport.cpp
   src/decimal.cpp
   src/decode.cpp
   src/http.cpp
   src/models.cpp
+  src/stream.cpp
+  src/websocket.cpp
 )
 add_library(flow::flow ALIAS flow)
 target_include_directories(flow PUBLIC include)
@@ -63,6 +69,14 @@ if(FLOW_SANITIZE)
   target_link_options(flow PUBLIC -fsanitize=address,undefined)
 endif()
 
+if(FLOW_BUILD_EXAMPLES)
+  foreach(example history live)
+    add_executable(${example} examples/${example}.cpp)
+    target_link_libraries(${example} PRIVATE flow::flow)
+    target_compile_options(${example} PRIVATE ${FLOW_WARNINGS})
+  endforeach()
+endif()
+
 if(FLOW_BUILD_TESTS)
   enable_testing()
   find_package(Threads REQUIRED)
@@ -73,6 +87,7 @@ if(FLOW_BUILD_TESTS)
     tests/test_conformance.cpp
     tests/test_http.cpp
     tests/test_loopback.cpp
+    tests/test_stream.cpp
     tests/test_values.cpp
   )
   # The tests of the values also read the internal headers.

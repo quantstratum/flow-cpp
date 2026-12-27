@@ -27,6 +27,7 @@ using Detail = std::variant<std::string, std::int64_t, JsonText>;
 
 /// The service refused the request or failed.
 struct ApiError {
+  /// 0 when it came inside an open stream.
   int status = 0;
   /// None when the body is not an error of Flow. An unknown code arrives as it came.
   std::optional<std::string> code;
@@ -60,8 +61,14 @@ struct InvalidArgument {
   std::string message;
 };
 
+/// The server closed a stream with this code of WebSocket.
+struct StreamClosed {
+  int code = 0;
+  std::string reason;
+};
+
 using Error = std::variant<ApiError, ProtocolError, TransportError, DeadlineExceeded, Cancelled,
-                           InvalidArgument>;
+                           InvalidArgument, StreamClosed>;
 
 template <class T> using Result = std::expected<T, Error>;
 

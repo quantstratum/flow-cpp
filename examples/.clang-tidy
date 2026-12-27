@@ -1,0 +1,4 @@
+InheritParentConfig: true
+# An example can end with an exception that only a lack of memory gives.
+Checks: >
+  -bugprone-exception-escape

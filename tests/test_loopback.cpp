@@ -1,14 +1,9 @@
 #include "fake.hpp"
+#include "loopback.hpp"
 
-#include <arpa/inet.h>
-#include <array>
 #include <atomic>
 #include <mutex>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
 #include <thread>
-#include <unistd.h>
 
 /// The real transport against a server of this process.
 namespace {
@@ -20,31 +15,12 @@ using std::chrono::steady_clock;
 /// Answers each connection with the same bytes and closes it. Without bytes it never answers.
 class Server {
 public:
-  explicit Server(std::string reply) : reply_(std::move(reply)) {
-    listener_ = ::socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    socklen_t size = sizeof(address);
-    auto* raw = reinterpret_cast<sockaddr*>(&address);
-    check::that(::bind(listener_, raw, size) == 0 && ::listen(listener_, 8) == 0 &&
-                    ::getsockname(listener_, raw, &size) == 0,
-                "no loopback server");
-    port_ = ntohs(address.sin_port);
+  explicit Server(std::string answer) : answer_(std::move(answer)) {
     thread_ = std::jthread([this](const std::stop_token& stop) { serve(stop); });
-  }
-  Server(const Server&) = delete;
-  Server& operator=(const Server&) = delete;
-  Server(Server&&) = delete;
-  Server& operator=(Server&&) = delete;
-  ~Server() {
-    thread_.request_stop();
-    thread_.join();
-    ::close(listener_);
   }
 
   [[nodiscard]] std::string url() const {
-    return "http://127.0.0.1:" + std::to_string(port_);
+    return listener_.url();
   }
   [[nodiscard]] std::vector<std::string> requests() {
     const std::scoped_lock lock(mutex_);
@@ -53,51 +29,27 @@ public:
 
 private:
   void serve(const std::stop_token& stop) {
-    std::vector<int> open;
-    pollfd ready{.fd = listener_, .events = POLLIN, .revents = 0};
-    while (!stop.stop_requested()) {
-      if (::poll(&ready, 1, 10) <= 0) {
-        continue;
-      }
-      const int peer = ::accept(listener_, nullptr, nullptr);
-      check::that(peer >= 0, "accept");
-      std::string request;
-      std::array<char, 1024> buffer{};
-      while (!request.contains("\r\n\r\n")) {
-        const auto count = ::recv(peer, buffer.data(), buffer.size(), 0);
-        if (count <= 0) {
-          break;
-        }
-        request.append(buffer.data(), static_cast<std::size_t>(count));
-      }
+    std::vector<Peer> open;
+    while (auto peer = listener_.accept(stop)) {
+      auto request = peer->head(stop);
       {
         const std::scoped_lock lock(mutex_);
-        requests_.push_back(request);
+        requests_.push_back(std::move(request));
       }
-      if (reply_.empty()) {
-        open.push_back(peer);
-        continue;
+      if (answer_.empty()) {
+        open.push_back(*std::move(peer));
+      } else {
+        peer->send(answer_);
       }
-      static_cast<void>(::send(peer, reply_.data(), reply_.size(), 0));
-      ::close(peer);
-    }
-    for (const int peer : open) {
-      ::close(peer);
     }
   }
 
-  std::string reply_;
-  int listener_ = -1;
-  std::uint16_t port_ = 0;
+  std::string answer_;
+  Listener listener_;
   std::mutex mutex_;
   std::vector<std::string> requests_;
   std::jthread thread_;
 };
-
-std::string reply(const std::string& status, const std::string& headers, const std::string& body) {
-  return "HTTP/1.1 " + status + "\r\n" + headers +
-         "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
-}
 
 FlowClient client(const std::string& url, milliseconds deadline = milliseconds(5000)) {
   auto options = fast(nullptr);

@@ -133,6 +133,10 @@ Fields Fields::child(std::string_view name) const {
   return {get(name), name, this};
 }
 
+bool Fields::is_null(std::string_view name) const {
+  return get(name).is_null();
+}
+
 std::map<std::string, std::string> Fields::text_map(std::string_view name) const {
   const auto fields = child(name);
   std::map<std::string, std::string> result;

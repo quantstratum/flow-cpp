@@ -2,6 +2,7 @@
 
 #include "flow/error.hpp"
 #include "flow/models.hpp"
+#include "flow/stream.hpp"
 #include "flow/transport.hpp"
 
 #include <chrono>
@@ -109,10 +110,10 @@ public:
 
     explicit iterator(Pages* pages) : pages_(pages) {}
     value_type& operator*() const {
-      return *pages_->current_;
+      return *pages_->current_; // NOLINT(bugprone-unchecked-optional-access)
     }
     value_type* operator->() const {
-      return &*pages_->current_;
+      return &*pages_->current_; // NOLINT(bugprone-unchecked-optional-access)
     }
     iterator& operator++() {
       pages_->advance();
@@ -223,6 +224,14 @@ public:
   /// One event at any age.
   [[nodiscard]] Result<EventAnswer> event(std::string_view event_id,
                                           const std::stop_token& stop = {}) const;
+
+  /// The live trades and books of a fixed list of streams, over one connection of its own. For
+  /// other streams open another one. A wrong list is the error of the first read.
+  ///
+  /// The first opening has the attempts and the deadline of a call. After it the stream connects
+  /// again for as long as it is read. It always uses libcurl, also with another transport.
+  [[nodiscard]] Stream stream(std::vector<Subscription> subscriptions,
+                              std::stop_token stop = {}) const;
 
 private:
   explicit FlowClient(std::shared_ptr<const detail::Http> http) : http_(std::move(http)) {}

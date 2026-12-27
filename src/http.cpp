@@ -65,23 +65,34 @@ Limits read_limits(const Headers& headers) {
   };
 }
 
+} // namespace
+
+namespace detail {
+
+ApiError read_error(const Fields& f) {
+  return {
+      .status = 0,
+      .code = f.text("code"),
+      .message = f.text("message"),
+      .retryable = f.boolean("retryable"),
+      .retry_after_ms = f.integer_or_none("retry_after_ms"),
+      .details = f.details("details"),
+      .request_id = std::nullopt,
+      .limits = {},
+  };
+}
+
 ApiError api_error(const HttpResponse& response) {
   const auto header_ms = retry_after_ms(response.headers);
-  auto error = detail::decoded([&] {
-    const auto body = detail::decode_json(response.body);
-    const detail::Fields answer(body, "answer");
-    const auto f = answer.child("error");
-    const auto body_ms = f.integer_or_none("retry_after_ms");
-    return ApiError{
-        .status = response.status,
-        .code = f.text("code"),
-        .message = f.text("message"),
-        .retryable = f.boolean("retryable"),
-        .retry_after_ms = body_ms ? body_ms : header_ms,
-        .details = f.details("details"),
-        .request_id = answer.text("request_id"),
-        .limits = read_limits(response.headers),
-    };
+  auto error = decoded([&] {
+    const auto body = decode_json(response.body);
+    const Fields answer(body, "answer");
+    auto result = read_error(answer.child("error"));
+    result.status = response.status;
+    result.retry_after_ms = result.retry_after_ms ? result.retry_after_ms : header_ms;
+    result.request_id = answer.text("request_id");
+    result.limits = read_limits(response.headers);
+    return result;
   });
   if (error) {
     return *std::move(error);
@@ -99,6 +110,21 @@ ApiError api_error(const HttpResponse& response) {
   };
 }
 
+milliseconds limited(std::int64_t delay_ms) {
+  return std::min(milliseconds(delay_ms), longest);
+}
+
+std::optional<std::string> wrong_text(std::string_view name, std::string_view value,
+                                      std::int64_t most) {
+  // The bytes 10xxxxxx continue a character.
+  const auto length = std::ranges::count_if(
+      value, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+  if (length >= 1 && length <= most) {
+    return std::nullopt;
+  }
+  return std::format("{} must have from 1 to {} characters", name, most);
+}
+
 bool can_retry(const Error& error) {
   if (const auto* api = std::get_if<ApiError>(&error)) {
     return api->retryable;
@@ -109,10 +135,9 @@ bool can_retry(const Error& error) {
   return std::holds_alternative<TransportError>(error);
 }
 
-/// The wait after the attempt with this number, counted from 1.
 milliseconds next_wait(const Error& error, const RetryPolicy& retry, int attempt) {
   if (const auto* api = std::get_if<ApiError>(&error); api != nullptr && api->retry_after_ms) {
-    return milliseconds(*api->retry_after_ms);
+    return limited(*api->retry_after_ms);
   }
   thread_local std::mt19937_64 random{std::random_device{}()};
   const auto base = static_cast<double>(retry.base.count());
@@ -122,7 +147,6 @@ milliseconds next_wait(const Error& error, const RetryPolicy& retry, int attempt
   return milliseconds(std::llround(wait(random)));
 }
 
-/// False when it was cancelled.
 bool wait_for(milliseconds wait, const std::stop_token& stop) {
   std::mutex mutex;
   std::condition_variable_any never;
@@ -130,6 +154,10 @@ bool wait_for(milliseconds wait, const std::stop_token& stop) {
   never.wait_for(lock, stop, wait, [] { return false; });
   return !stop.stop_requested();
 }
+
+} // namespace detail
+
+namespace {
 
 struct FreeUrl {
   void operator()(CURLU* url) const {
@@ -181,13 +209,19 @@ std::string to_string(const Error& error) {
   return std::visit(
       Overloaded{
           [](const ApiError& e) {
-            return std::format("{} {}: {}", e.status, e.code.value_or("without a code"), e.message);
+            const auto code = e.code.value_or("without a code");
+            return e.status == 0 ? std::format("{}: {}", code, e.message)
+                                 : std::format("{} {}: {}", e.status, code, e.message);
           },
           [](const ProtocolError& e) { return e.message; },
           [](const TransportError& e) { return e.message; },
           [](const DeadlineExceeded&) { return std::string("no answer within the deadline"); },
           [](const Cancelled&) { return std::string("the call was cancelled"); },
           [](const InvalidArgument& e) { return e.message; },
+          [](const StreamClosed& e) {
+            return std::format("the server closed the stream with {}{}{}", e.code,
+                               e.reason.empty() ? "" : ": ", e.reason);
+          },
       },
       error);
 }
@@ -294,6 +328,14 @@ Result<Answer> Http::get(std::string_view path, const Query& query,
       return std::unexpected(Cancelled{});
     }
   }
+}
+
+HttpRequest Http::stream_request() const {
+  // http becomes ws, and https becomes wss.
+  return {.url = "ws" + options_.base_url.substr(std::string_view("http").size()) + "/stream",
+          .key = key_,
+          .deadline = Clock::now() + options_.deadline,
+          .max_body_bytes = options_.max_body_bytes};
 }
 
 Result<Answer> Http::once(const HttpRequest& request, const std::stop_token& stop) const {

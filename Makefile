@@ -4,8 +4,8 @@ LLVM_BIN ?= /opt/homebrew/opt/llvm/bin
 CLANG_FORMAT ?= $(or $(shell command -v clang-format),$(LLVM_BIN)/clang-format)
 CLANG_TIDY ?= $(or $(shell command -v clang-tidy),$(LLVM_BIN)/clang-tidy)
 
-SOURCES := $(wildcard include/flow/*.hpp src/*.hpp src/*.cpp tests/*.hpp tests/*.cpp)
-UNITS := $(wildcard src/*.cpp tests/*.cpp)
+SOURCES := $(wildcard include/flow/*.hpp src/*.hpp src/*.cpp tests/*.hpp tests/*.cpp examples/*.cpp)
+UNITS := $(wildcard src/*.cpp tests/*.cpp examples/*.cpp)
 CONFIGURE = cmake -S . -G $(GENERATOR) -DFLOW_WARNINGS_AS_ERRORS=ON
 
 .PHONY: fmt fmt-check configure lint build test sanitize clean pre-push

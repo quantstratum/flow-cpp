@@ -59,6 +59,7 @@ public:
   [[nodiscard]] Decimal decimal(std::string_view name) const;
   [[nodiscard]] std::optional<Decimal> decimal_or_none(std::string_view name) const;
   [[nodiscard]] Fields child(std::string_view name) const;
+  [[nodiscard]] bool is_null(std::string_view name) const;
   [[nodiscard]] std::map<std::string, std::string> text_map(std::string_view name) const;
   [[nodiscard]] std::map<std::string, Detail> details(std::string_view name) const;
 

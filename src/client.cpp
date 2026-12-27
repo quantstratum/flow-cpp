@@ -2,6 +2,7 @@
 
 #include "decode.hpp"
 #include "http.hpp"
+#include "stream_reader.hpp"
 
 #include <algorithm>
 #include <format>
@@ -22,11 +23,9 @@ public:
   QueryBuilder& text(std::string_view name, const std::optional<std::string>& value,
                      std::int64_t longest) {
     if (value) {
-      // The bytes 10xxxxxx continue a character.
-      const auto length = std::ranges::count_if(
-          *value, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
-      check(length >= 1 && length <= longest,
-            std::format("{} must have from 1 to {} characters", name, longest));
+      if (auto wrong = detail::wrong_text(name, *value, longest)) {
+        check(false, *std::move(wrong));
+      }
       query_.emplace_back(name, *value);
     }
     return *this;
@@ -232,6 +231,11 @@ Result<EventAnswer> FlowClient::event(std::string_view event_id,
         .limits = answer->limits,
     };
   });
+}
+
+Stream FlowClient::stream(std::vector<Subscription> subscriptions, std::stop_token stop) const {
+  return Stream(
+      std::make_unique<detail::StreamReader>(http_, std::move(subscriptions), std::move(stop)));
 }
 
 } // namespace flow

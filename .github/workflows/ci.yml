@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # It needs Ubuntu 26.04 or later: the libcurl of 24.04 is older than 8.14.
       - run: sudo apt-get update
       - run: sudo apt-get install -y ninja-build libcurl4-openssl-dev nlohmann-json3-dev
       # Another version can format in another way.
