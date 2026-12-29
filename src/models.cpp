@@ -28,12 +28,22 @@ template <> Gap read<Gap>(const Fields& f) {
   };
 }
 
+template <> Unexamined read<Unexamined>(const Fields& f) {
+  return {
+      .kind = f.text("kind"),
+      .from_ms = f.integer("from_ms"),
+      .to_ms = f.integer("to_ms"),
+      .reason = f.text("reason"),
+  };
+}
+
 template <> Coverage read<Coverage>(const Fields& f) {
   return {
       .dataset = f.text("dataset"),
       .complete = f.boolean("complete"),
       .through_ms = f.integer_or_none("through_ms"),
       .gaps = f.rows<Gap>("gaps"),
+      .not_examined = f.rows_if_there<Unexamined>("not_examined"),
   };
 }
 

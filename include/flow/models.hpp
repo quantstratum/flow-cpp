@@ -39,12 +39,24 @@ struct Gap {
   std::string reason;
 };
 
+/// A kind of event that Flow did not look for in the part [from_ms, to_ms) of the window.
+struct Unexamined {
+  std::string kind;
+  std::int64_t from_ms = 0;
+  std::int64_t to_ms = 0;
+  /// Such as not_applied or no_level. Other values can be added.
+  std::string reason;
+};
+
 /// What is missing. No rows and complete is a quiet market; no rows and a gap is not known.
 struct Coverage {
   std::string dataset;
   bool complete = false;
   std::optional<std::int64_t> through_ms;
   std::vector<Gap> gaps;
+  /// Only in the events of one market: the kinds that Flow did not look for, also when `complete`
+  /// is true. Empty is that it looked for all. None is that it does not say.
+  std::optional<std::vector<Unexamined>> not_examined;
 };
 
 /// One market of the catalog. `dex` is empty for the main list of the venue.

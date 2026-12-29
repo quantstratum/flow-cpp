@@ -64,6 +64,11 @@ public:
   [[nodiscard]] std::map<std::string, Detail> details(std::string_view name) const;
 
   template <class T> [[nodiscard]] std::vector<T> rows(std::string_view name) const;
+  /// None when the field is not there. Null is still an error.
+  template <class T>
+  [[nodiscard]] std::optional<std::vector<T>> rows_if_there(std::string_view name) const {
+    return value_->contains(name) ? std::optional(rows<T>(name)) : std::nullopt;
+  }
 
 private:
   [[nodiscard]] const nlohmann::json& get(std::string_view name) const;

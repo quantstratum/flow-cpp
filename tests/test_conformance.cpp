@@ -55,11 +55,19 @@ json shown(const flow::Gap& g) {
   return {{"from_ms", g.from_ms}, {"to_ms", g.to_ms}, {"reason", g.reason}};
 }
 
+json shown(const flow::Unexamined& u) {
+  return {{"kind", u.kind}, {"from_ms", u.from_ms}, {"to_ms", u.to_ms}, {"reason", u.reason}};
+}
+
 json shown(const flow::Coverage& c) {
-  return {{"dataset", c.dataset},
-          {"complete", c.complete},
-          {"through_ms", shown(c.through_ms)},
-          {"gaps", shown(c.gaps)}};
+  json result{{"dataset", c.dataset},
+              {"complete", c.complete},
+              {"through_ms", shown(c.through_ms)},
+              {"gaps", shown(c.gaps)}};
+  if (c.not_examined) {
+    result["not_examined"] = shown(*c.not_examined);
+  }
+  return result;
 }
 
 json shown(const flow::Market& m) {
@@ -430,6 +438,26 @@ void run_retry(const json& example) {
   }
 }
 
+TEST(the_kinds_that_were_not_examined) {
+  std::ifstream file(std::filesystem::path(FLOW_FIXTURES) / "rest-events-kind-not-examined.json");
+  const auto response = json::parse(file).at("response");
+  const auto whole = json::parse(response.at("body").get<std::string>());
+  const auto found = [&](const json& body) {
+    auto changed = response;
+    changed["body"] = body.dump();
+    const auto fake = std::make_shared<FakeTransport>(Answers{prepared(changed)});
+    const auto flow = client(fake, {});
+    return check::ok(flow.events({.market = "SOL", .kind = "depth-shock"}).page()).coverage;
+  };
+  check::that(shown(found(whole)) == whole.at("coverage"), "one");
+  auto none = whole;
+  none["coverage"]["not_examined"] = json::array();
+  check::that(shown(found(none)) == none.at("coverage"), "none");
+  auto absent = whole;
+  absent["coverage"].erase("not_examined");
+  check::that(!found(absent).not_examined.has_value(), "absent");
+}
+
 /// One test for each file, and one for their number.
 const bool registered = [] {
   const std::map<std::string, void (*)(const json&)> kinds{{"rest-", run_rest},
@@ -448,7 +476,7 @@ const bool registered = [] {
     }
   }
   check::add("the_examples_are_there", [counts] {
-    check::equal(counts.at("rest-"), 39);
+    check::equal(counts.at("rest-"), 41);
     check::equal(counts.at("retry-"), 2);
   });
   return true;
