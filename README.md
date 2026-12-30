@@ -1,3 +1,4 @@
+[![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![Version](https://img.shields.io/github/v/tag/quantstratum/flow-cpp?label=version)](https://github.com/quantstratum/flow-cpp/tags)
 [![Flow API](https://img.shields.io/badge/flow%20api-v1%20draft%205-purple)](./CONTRACT)
 [![C++](https://img.shields.io/badge/C%2B%2B-23-blue)](#installation)
@@ -417,6 +418,7 @@ flow-cpp/
 ├── examples/             # history.cpp and live.cpp
 ├── tests/                # Tests, and the fixtures of the contract
 ├── CONTRACT              # Commit of the contract
+├── LICENSE
 ├── Makefile
 └── CMakeLists.txt
 ```
@@ -445,7 +447,7 @@ It also needs Ninja, clang-format and clang-tidy. `LLVM_BIN` says where the last
 
 ## License
 
-There is no license yet, so all rights are reserved until one is published here.
+MIT; see [LICENSE](./LICENSE). It covers this client. The Flow service is proprietary software of QuantStratum.
 
 ## Contact Information
 

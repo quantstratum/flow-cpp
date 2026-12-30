@@ -7,8 +7,7 @@ project(
   LANGUAGES CXX
 )
 
-# Not for publication: there are no install or package rules until the owner decides on it and on
-# the licence.
+# Not for publication: there are no install or package rules until the owner decides on it.
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
