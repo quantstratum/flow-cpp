@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   flow-cpp
-  VERSION 0.2.0
+  VERSION 0.2.1
   DESCRIPTION "Read only C++23 client for the QuantStratum Flow data API"
   LANGUAGES CXX
 )
